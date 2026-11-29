@@ -1,1 +1,99 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="description" content="Konfirmasi perubahan email TKP AgencyPro.">
+  <title>Konfirmasi Email Baru — TKP AgencyPro</title>
+  <style>
+    :root{color-scheme:dark;--bg:#080f1f;--panel:#14243b;--gold:#d8b875;--text:#f5f7fb;--muted:#b9c3d3;--line:#4a5260}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top,#1b3150 0%,var(--bg) 58%);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--text);display:grid;place-items:center;padding:24px}
+    main{width:min(100%,520px);background:linear-gradient(155deg,#172a45,#101a2b);border:1px solid #8b7547;border-radius:22px;padding:30px;box-shadow:0 24px 70px #0008;text-align:center}
+    .brand{color:var(--gold);font-size:12px;font-weight:800;letter-spacing:2px;text-transform:uppercase}.mark{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;margin:22px auto 16px;background:#d8b87518;border:1px solid #d8b87566;color:var(--gold);font-size:30px}
+    h1{font-size:23px;margin:0 0 12px}p{color:var(--muted);line-height:1.65;margin:0 0 14px}.notice{padding:13px 15px;border:1px solid var(--line);border-radius:12px;margin-top:18px;line-height:1.55;overflow-wrap:anywhere}.notice.success{border-color:#398b68;background:#12372b;color:#d8f8e9}.notice.error{border-color:#a65c5c;background:#3b1b25;color:#ffe2e2}.notice.info{border-color:#657c9c;background:#172a45;color:#e4edfa}
+    a{display:inline-block;margin-top:18px;padding:12px 18px;border-radius:12px;background:var(--gold);color:#111827;text-decoration:none;font-weight:800}.small{font-size:12px;margin-top:22px;color:#8795a9}
+  </style>
+</head>
+<body>
+<main>
+  <div class="brand">THE KINTIEW PROJECT · TKP AGENCYPRO</div>
+  <div class="mark" id="mark">✉</div>
+  <h1 id="heading">Memeriksa Email Baru</h1>
+  <p id="description">Mohon tunggu. Kami sedang memverifikasi perubahan alamat email Anda.</p>
+  <div id="notice" class="notice info" role="status" aria-live="polite">Menghubungkan ke Supabase…</div>
+  <a id="return-link" href="id.tkpagencypro.app://login-callback/verified" hidden>KEMBALI KE TKP AGENCYPRO</a>
+  <p class="small">Setelah berhasil, email baru menjadi alamat email akun Anda. Silakan masuk kembali ke aplikasi bila diminta.</p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(async () => {
+  'use strict';
+  const SUPABASE_URL = 'https://iggqlasoxkaiybcnkrmb.supabase.co';
+  const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_EitX8oTLAbHbyTNd4en9rQ_0zyj5v8r';
+  const $ = (id) => document.getElementById(id);
+  const show = (heading, description, message, state) => {
+    $('heading').textContent = heading;
+    $('description').textContent = description;
+    $('notice').textContent = message;
+    $('notice').className = 'notice ' + state;
+    $('mark').textContent = state === 'success' ? '✓' : state === 'error' ? '!' : '✉';
+  };
 
+  try {
+    if (!window.supabase || !window.supabase.createClient) {
+      throw new Error('Layanan verifikasi belum dapat dimuat. Periksa koneksi internet.');
+    }
+    const params = new URLSearchParams(window.location.search);
+    const tokenHash = params.get('token_hash');
+    const type = params.get('type');
+    if (!tokenHash || type !== 'email_change') {
+      throw new Error('Tautan perubahan email tidak lengkap atau bukan tautan email baru.');
+    }
+
+    const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+    });
+    const { data, error } = await client.auth.verifyOtp({
+      token_hash: tokenHash,
+      type: 'email_change'
+    });
+    if (error) throw error;
+    if (!data || !data.user || !data.user.id || !data.user.email) {
+      throw new Error('Supabase belum mengembalikan identitas email baru yang terverifikasi.');
+    }
+
+    // Sync only the authenticated account's own profile row. No company or
+    // user identifier is accepted from URL parameters.
+    const { error: profileError } = await client.from('profiles')
+      .update({ email: data.user.email })
+      .eq('id', data.user.id);
+    if (profileError) {
+      throw new Error(
+        'Email Auth sudah diverifikasi, tetapi sinkronisasi profil belum berhasil. '
+        + 'Silakan login kembali dan hubungi administrator jika email profil belum berubah. '
+        + profileError.message
+      );
+    }
+
+    window.history.replaceState({}, document.title, window.location.pathname);
+    show(
+      'Email Berhasil Diperbarui!',
+      'Alamat email baru sudah terverifikasi dan disinkronkan dengan profil akun TKP AgencyPro.',
+      'Perubahan selesai. Tekan tombol di bawah untuk kembali ke aplikasi.',
+      'success'
+    );
+    $('return-link').hidden = false;
+  } catch (error) {
+    const message = error && error.message ? error.message : 'Terjadi kesalahan yang tidak diketahui.';
+    show(
+      'Verifikasi Email Belum Berhasil',
+      'Kami belum dapat menyelesaikan perubahan alamat email.',
+      message + ' Gunakan tautan terbaru dari email verifikasi.',
+      'error'
+    );
+  }
+})();
+</script>
+</body>
+</html>
